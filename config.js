@@ -1,6 +1,6 @@
 // 在這裡修改公開名片資料。請勿放入 Channel secret 或 Access token。
 window.CARD_CONFIG = {
-  liffId: "", // 例如：1234567890-AbCdEfGh
+  liffId: "2013016583-2HKx6v3f",
   siteUrl: "https://sean0987567958-afk.github.io/liff-card/", // GitHub Pages 網址
   name: "你的姓名",
   englishName: "YOUR NAME",
