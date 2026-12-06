@@ -17,7 +17,9 @@
   }
   (c.services || []).forEach(label => { const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = label; $('services').append(tag); });
   const lineUrl = httpsUrl(c.lineUrl);
-  if (lineUrl) { $('line').href = lineUrl; $('line').hidden = false; }
+  $('line').hidden = false;
+  if (lineUrl) { $('line').href = lineUrl; }
+  else { $('line').setAttribute('aria-disabled', 'true'); $('line').textContent = '加 LINE 聯絡（待設定）'; }
   function row(label, value, icon, href) {
     if (!value) return;
     const el = document.createElement(href ? 'a' : 'div'); el.className = 'contact-row';
@@ -47,6 +49,20 @@
   }
   $('copy').addEventListener('click', copyLink);
   let ready = false;
+  const details = [c.company, c.role, c.phone && `手機：${c.phone}`, c.email && `Email：${c.email}`,
+    c.services?.length && `專長：${c.services.join('、')}`].filter(Boolean);
+  // Building this payload does not open a picker or send any message.
+  window.CARD_MESSAGE = { type: 'flex', altText: `${c.name}的電子名片`, contents: {
+    type: 'bubble', size: 'mega',
+    header: { type: 'box', layout: 'vertical', height: '140px', backgroundColor: '#213D61', paddingAll: '0px', contents: [] },
+    body: { type: 'box', layout: 'vertical', paddingAll: '20px', spacing: 'sm', contents: [
+      { type: 'text', text: c.name || '你的姓名', size: 'xl', weight: 'bold', color: '#15395F', wrap: true },
+      ...details.map((text, index) => ({ type: 'text', text, size: index === 0 ? 'sm' : 'xs', color: '#7C8693', wrap: true }))
+    ] },
+    footer: { type: 'box', layout: 'vertical', paddingAll: '10px', contents: [
+      { type: 'button', style: 'primary', color: '#06C755', action: { type: 'uri', label: lineUrl ? '加 LINE 聯絡' : '查看電子名片', uri: lineUrl || shareUrl() } }
+    ] }
+  } };
   async function init() {
     if (!c.liffId) { status('名片預覽中'); return; }
     if (!window.liff) { status('LINE 服務未載入，仍可瀏覽與複製名片連結。'); return; }
@@ -60,13 +76,7 @@
         liff.login({ redirectUri: publicUrl() }); return;
       }
       if (ready && liff.isApiAvailable('shareTargetPicker')) {
-        const result = await liff.shareTargetPicker([{ type: 'flex', altText: `${c.name}的電子名片`, contents: {
-          type: 'bubble', body: { type: 'box', layout: 'vertical', spacing: 'md', contents: [
-            { type: 'text', text: c.company || '電子名片', size: 'sm', color: '#68796D', wrap: true },
-            { type: 'text', text: c.name || '我的名片', size: 'xl', weight: 'bold', color: '#163E35', wrap: true },
-            { type: 'text', text: c.role || '期待與你聯繫', size: 'sm', wrap: true }
-          ] }, footer: { type: 'box', layout: 'vertical', contents: [{ type: 'button', style: 'primary', color: '#163E35', action: { type: 'uri', label: '查看電子名片', uri: shareUrl() } }] }
-        } }]);
+        const result = await liff.shareTargetPicker([window.CARD_MESSAGE]);
         status(result ? '名片已分享。' : '已取消分享。');
       } else if (navigator.share) {
         await navigator.share({ title: `${c.name}的電子名片`, url: shareUrl() }); status('');
