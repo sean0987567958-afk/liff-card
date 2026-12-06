@@ -1,0 +1,78 @@
+/* Public business-card content only; no visitor profile or token is stored. */
+(() => {
+  'use strict';
+  const c = window.CARD_CONFIG;
+  const $ = id => document.getElementById(id);
+  const status = message => { $('status').textContent = message; };
+  const httpsUrl = value => { try { const u = new URL(value); return u.protocol === 'https:' ? u.href : ''; } catch { return ''; } };
+  const publicUrl = () => httpsUrl(c.siteUrl) || new URL('./', location.href).href;
+  const shareUrl = () => c.liffId ? `https://liff.line.me/${encodeURIComponent(c.liffId)}` : publicUrl();
+  ['name', 'company', 'role', 'intro'].forEach(key => { $(key).textContent = c[key] || ''; });
+  document.title = `${c.name}｜電子名片`;
+  $('avatar').textContent = Array.from(c.name || 'N')[0];
+  if (c.avatarUrl) {
+    const img = document.createElement('img'); img.alt = c.name;
+    img.src = c.avatarUrl; img.onerror = () => { $('avatar').textContent = Array.from(c.name || 'N')[0]; };
+    $('avatar').replaceChildren(img);
+  }
+  (c.services || []).forEach(label => { const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = label; $('services').append(tag); });
+  const lineUrl = httpsUrl(c.lineUrl);
+  if (lineUrl) { $('line').href = lineUrl; $('line').hidden = false; }
+  function row(label, value, icon, href) {
+    if (!value) return;
+    const el = document.createElement(href ? 'a' : 'div'); el.className = 'contact-row';
+    if (href) { el.href = href; if (href.startsWith('https:')) { el.target = '_blank'; el.rel = 'noopener noreferrer'; } }
+    const symbol = document.createElement('span'); symbol.className = 'contact-icon'; symbol.textContent = icon; symbol.setAttribute('aria-hidden', 'true');
+    const text = document.createElement('span'); const small = document.createElement('small'); small.textContent = label;
+    text.append(small, document.createTextNode(value)); el.append(symbol, text); $('contacts').append(el);
+  }
+  row('PHONE', c.phone, '☎', c.phone ? `tel:${c.phone.replace(/[^+\d]/g, '')}` : '');
+  row('EMAIL', c.email, '＠', c.email ? `mailto:${encodeURIComponent(c.email)}` : '');
+  row('WEBSITE', httpsUrl(c.website), '⌘', httpsUrl(c.website));
+  row('LOCATION', c.location, '◎');
+  if (!$('contacts').children.length) { const p = document.createElement('p'); p.className = 'empty'; p.textContent = '聯絡資訊即將更新，期待與你認識。'; $('contacts').append(p); }
+  const escapeVcard = value => String(value || '').replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/;/g, '\\;').replace(/,/g, '\\,');
+  $('save').addEventListener('click', () => {
+    const fields = ['BEGIN:VCARD', 'VERSION:3.0', `FN:${escapeVcard(c.name)}`, `N:${escapeVcard(c.name)};;;;`, `ORG:${escapeVcard(c.company)}`, `TITLE:${escapeVcard(c.role)}`];
+    if (c.phone) fields.push(`TEL;TYPE=CELL:${escapeVcard(c.phone)}`);
+    if (c.email) fields.push(`EMAIL:${escapeVcard(c.email)}`);
+    fields.push(`URL:${escapeVcard(shareUrl())}`, 'END:VCARD');
+    const url = URL.createObjectURL(new Blob([fields.join('\r\n') + '\r\n'], { type: 'text/vcard;charset=utf-8' }));
+    const a = document.createElement('a'); a.href = url; a.download = 'contact.vcf'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+    status('已產生聯絡人檔案；請開啟檔案加入通訊錄。若 LINE 無法下載，請用外部瀏覽器開啟。');
+  });
+  async function copyLink() {
+    try { await navigator.clipboard.writeText(shareUrl()); status('名片連結已複製。'); }
+    catch { status(`請長按複製連結：${shareUrl()}`); }
+  }
+  $('copy').addEventListener('click', copyLink);
+  let ready = false;
+  async function init() {
+    if (!c.liffId) { status('名片預覽中'); return; }
+    if (!window.liff) { status('LINE 服務未載入，仍可瀏覽與複製名片連結。'); return; }
+    try { await liff.init({ liffId: c.liffId }); ready = true; status(''); }
+    catch { status('LINE 連線未完成，仍可瀏覽與複製名片連結。'); }
+  }
+  $('share').addEventListener('click', async () => {
+    const button = $('share'); button.disabled = true;
+    try {
+      if (ready && !liff.isLoggedIn()) {
+        liff.login({ redirectUri: publicUrl() }); return;
+      }
+      if (ready && liff.isApiAvailable('shareTargetPicker')) {
+        const result = await liff.shareTargetPicker([{ type: 'flex', altText: `${c.name}的電子名片`, contents: {
+          type: 'bubble', body: { type: 'box', layout: 'vertical', spacing: 'md', contents: [
+            { type: 'text', text: c.company || '電子名片', size: 'sm', color: '#68796D', wrap: true },
+            { type: 'text', text: c.name || '我的名片', size: 'xl', weight: 'bold', color: '#163E35', wrap: true },
+            { type: 'text', text: c.role || '期待與你聯繫', size: 'sm', wrap: true }
+          ] }, footer: { type: 'box', layout: 'vertical', contents: [{ type: 'button', style: 'primary', color: '#163E35', action: { type: 'uri', label: '查看電子名片', uri: shareUrl() } }] }
+        } }]);
+        status(result ? '名片已分享。' : '已取消分享。');
+      } else if (navigator.share) {
+        await navigator.share({ title: `${c.name}的電子名片`, url: shareUrl() }); status('');
+      } else { await copyLink(); }
+    } catch (error) { if (error.name !== 'AbortError') status('分享未完成，請使用「複製名片連結」再傳給好友。'); }
+    finally { button.disabled = false; }
+  });
+  init();
+})();
